@@ -87,7 +87,7 @@ private:
 	u32 m_alu_stmask, m_alu_stset, m_alu_r1, m_alu_r2;
 	u16 m_ppc, m_pc, m_sp, m_b0, m_b1, m_x0, m_x1, m_i0, m_i1, m_vsmr, m_pcs[4], m_mask, m_m;
 	u8 m_r, m_rpc, m_c0, m_c1, m_sft, m_vsm;
-	bool m_gpio0, m_gpio1, m_gpio2, m_gpio3;
+	bool m_gpio0 = false, m_gpio1 = false, m_gpio2 = false, m_gpio3 = false;
 
 	bool m_stall;
 
