@@ -397,6 +397,8 @@ struct settings
 {
 	int scale = 2, aspect = 0, volume = 100, music = 100, effects = 100, aa = 1, filter = 0, ring = 0;
 	int brightness = 100, ios_resolution = 0;
+	int frame_limit = -1;
+	bool vsync = true;
 	int crt_colours = 0, gamma = 100;
 	bool hud_hidden = false;
 	bool arcade_shadows = false;
@@ -442,6 +444,8 @@ struct settings
 		num("brightness", brightness, 50, 200);
 		num("crt_colours", crt_colours, 0, crt::N_PRESETS - 1);
 		num("gamma", gamma, crt::GAMMA_MIN, crt::GAMMA_MAX);
+		num("frame_limit", frame_limit, -1, 144);
+		flag("vsync", vsync);
 		{ int hide = 0; num("hud_hidden", hide, 0, 1); hud_hidden = hide != 0; }
 		{ int arcade = 0; num("arcade_shadows", arcade, 0, 1); arcade_shadows = arcade != 0; }
 		flag("haptics", haptics); num("haptic_strength", haptic_strength, 0, 100); num("haptic_players", haptic_players, 1, 3);
@@ -526,6 +530,7 @@ struct settings
 		fprintf(f, "ios_resolution = %d\n", ios_resolution);
 		fprintf(f, "brightness = %d\nsmooth_motion = %d\npads_swapped = %d\n", brightness, int(smooth_motion), int(pads_swapped));
 		fprintf(f, "crt_colours = %d\ngamma = %d\n", crt_colours, gamma);
+		fprintf(f, "frame_limit = %d\nvsync = %d\n", frame_limit, int(vsync));
 		fprintf(f, "hud_hidden = %d\n", int(hud_hidden));
 		fprintf(f, "arcade_shadows = %d\n", int(arcade_shadows));
 		if (graphics) fprintf(f, "graphics = %d\n", graphics);
@@ -1144,7 +1149,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 #endif
 	if (!ren) ren = SDL_CreateRenderer(win, nullptr);
 	if (!ren) return fail("Couldn't start the graphics");
-	SDL_SetRenderVSync(ren, 1);          // one picture per refresh of the screen (smooth motion fills them)
+	SDL_SetRenderVSync(ren, cfg.vsync ? 1 : 0);
 	SDL_Texture *tex = nullptr;
 	auto aa_now = [&] { return m.render_scale() / std::max(1, cfg.scale); };   // the antialiasing in use
 	// Antialiasing: the picture is drawn cfg.aa times larger each way and each aa x aa block
@@ -1249,7 +1254,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			SDL_ResetHint(SDL_HINT_GPU_DRIVER);
 			if (!ren) ren = SDL_CreateRenderer(win, nullptr);
 			if (!ren) return fail("Couldn't start the graphics");
-			SDL_SetRenderVSync(ren, 1);
+			SDL_SetRenderVSync(ren, cfg.vsync ? 1 : 0);
 			rname = SDL_GetRendererName(ren);
 			why.clear();
 			if (!gc.init(ren)) why = "this renderer can't";
@@ -1261,7 +1266,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			SDL_DestroyRenderer(ren);
 			ren = SDL_CreateRenderer(win, nullptr);
 			if (!ren) return fail("Couldn't start the graphics");
-			SDL_SetRenderVSync(ren, 1);
+			SDL_SetRenderVSync(ren, cfg.vsync ? 1 : 0);
 			rname = SDL_GetRendererName(ren);
 			why.clear();
 			if (!gc.init(ren)) why = "this renderer can't";
@@ -1736,6 +1741,17 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	auto back_item = [&] { return menu_item{ "Back", "Back to the previous page.", {}, {}, [&] { menu.pop(); } }; };
 	auto display_page = [&] {
 		menu_page p{ "Display", "", {} };
+		p.items.push_back({ "V-Sync", "Present at a display refresh when supported.",
+			[&] { int mode = 0; return on_off(SDL_GetRenderVSync(ren, &mode) && mode != 0); },
+			[&](int) { if (SDL_SetRenderVSync(ren, cfg.vsync ? 0 : 1)) { cfg.vsync = !cfg.vsync; cfg_dirty = true; } } });
+		p.items.push_back({ "Frame limit", "Limit Smooth Motion's displayed pictures without changing game speed.",
+			[&] { return cfg.frame_limit < 0 ? std::string("Screen") : cfg.frame_limit == 0 ? std::string("Off") : std::to_string(cfg.frame_limit); },
+			[&](int d) {
+				static constexpr int limits[] = { -1, 0, 30, 60, 120, 144 };
+				const auto it = std::find(std::begin(limits), std::end(limits), cfg.frame_limit);
+				cfg.frame_limit = limits[wrap(int(it - std::begin(limits)) + d, int(std::size(limits)))];
+				cfg_dirty = true;
+			} });
 		p.items.push_back({ "Shadows", "Arcade uses the cabinet's checkerboard shadows. Smooth blends them above 1x.",
 			[&] { return std::string(cfg.arcade_shadows ? "Arcade" : "Smooth"); },
 			[&](int) {
@@ -2662,9 +2678,6 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			}
 			static double smooth_budget = 1;
 			static uint64_t budget_t = SDL_GetTicksNS();
-			{ const uint64_t bt = SDL_GetTicksNS();
-			  smooth_budget = std::min(2.0, smooth_budget + double(bt - budget_t) / double(smooth_gap_ns));
-			  budget_t = bt; }
 			const bool unseen = SDL_GetWindowFlags(win) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED);
 			// (a picture every refresh of the screen, vsync its pace, whatever its rate: no limit; the
 			// budget, refilled by a clock that drifts against the screen's, skipped one now and then: a
@@ -2681,8 +2694,15 @@ static int run_game(int argc, char **argv, bool &quit_application)
 				  int v = 0;
 				  vsync_on = present_rate.faked() || (SDL_GetRenderVSync(ren, &v) && v != 0);
 			  } }
-			const bool every_refresh = screen_hz > 0 && !hidden && vsync_on;
-			if (m.smooth() && !sync.holding() && !unseen && (due || every_refresh || smooth_budget >= 1)) {
+			const double cap = cfg.frame_limit == 0 ? 1e6 : cfg.frame_limit < 0 ?
+				(screen_hz > 0 ? screen_hz : 1e9 / double(smooth_gap_ns)) : cfg.frame_limit;
+			const uint64_t bt = SDL_GetTicksNS();
+			smooth_budget = std::min(2.0, smooth_budget + double(bt - budget_t) * cap / 1e9);
+			budget_t = bt;
+			const bool every_refresh = screen_hz > 0 && !hidden && vsync_on && cap >= screen_hz * 0.95;
+			const bool picture_now = every_refresh || smooth_budget >= 1;
+			if (m.smooth() && !sync.holding() && !unseen && !picture_now && !curtain && !paused && !menu.is_open()) show_frame = false;
+			if (m.smooth() && !sync.holding() && !unseen && picture_now) {
 				smooth_budget = std::max(0.0, smooth_budget - 1);
 				const double now = double(m.frame_number() - 1) + std::clamp(frame_clock - double(game_run), 0.0, 1.0);
 				const uint64_t tr = SDL_GetTicksNS();
