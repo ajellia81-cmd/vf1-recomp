@@ -12,6 +12,7 @@
 #include "controls.h"
 #include "bg_saver.h"
 #include "display_color.h"
+#include "crt_colours.h"
 #include "screen_filter.h"
 #include "output_picture.h"
 #if defined(VF1_IOS)
@@ -395,6 +396,7 @@ struct settings
 {
 	int scale = 2, aspect = 0, volume = 100, music = 100, effects = 100, aa = 1, filter = 0, ring = 0;
 	int brightness = 100, ios_resolution = 0;
+	int crt_colours = 0, gamma = 100;
 	bool haptics = true;
 	int haptic_strength = 75, haptic_players = 1;
 	bool smooth_motion = true, pads_swapped = false;
@@ -433,6 +435,8 @@ struct settings
 		auto flag = [&](const char *k, bool &v) { int i = v; num(k, i, 0, 1); v = i; };
 		num("scale", scale, 1, 6);
 		num("brightness", brightness, 50, 200);
+		num("crt_colours", crt_colours, 0, crt::N_PRESETS - 1);
+		num("gamma", gamma, crt::GAMMA_MIN, crt::GAMMA_MAX);
 		flag("haptics", haptics); num("haptic_strength", haptic_strength, 0, 100); num("haptic_players", haptic_players, 1, 3);
 		num("ios_resolution", ios_resolution, 0, 6);
 		flag("smooth_motion", smooth_motion);
@@ -512,6 +516,7 @@ struct settings
 		fprintf(f, "renderer_3d = %d\n", renderer3d);
 		fprintf(f, "ios_resolution = %d\n", ios_resolution);
 		fprintf(f, "brightness = %d\nsmooth_motion = %d\npads_swapped = %d\n", brightness, int(smooth_motion), int(pads_swapped));
+		fprintf(f, "crt_colours = %d\ngamma = %d\n", crt_colours, gamma);
 		if (graphics) fprintf(f, "graphics = %d\n", graphics);
 		if (akira_slot) fprintf(f, "akira_slot = %d\n", akira_slot);
 		for (int p = 0; p < 2; p++) {
@@ -1704,6 +1709,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	};
 	auto on_off = [](bool b) { return std::string(b ? "On" : "Off"); };
 	auto wrap = [](int v, int n) { return (v % n + n) % n; };
+	crt::Colours crt_paint;
 	auto back_item = [&] { return menu_item{ "Back", "Back to the previous page.", {}, {}, [&] { menu.pop(); } }; };
 	auto display_page = [&] {
 		menu_page p{ "Display", "", {} };
@@ -1759,6 +1765,12 @@ static int run_game(int argc, char **argv, bool &quit_application)
 		p.items.push_back({ "Brightness", "100% preserves the game picture; higher values brighten it.",
 			[&] { return std::to_string(cfg.brightness) + "%"; },
 			[&](int d) { cfg.brightness = std::clamp(cfg.brightness + 10*d,50,200); cfg_dirty = true; } });
+		p.items.push_back({ "CRT colours", "Use the colours of an arcade monitor or TV. Off keeps the original colours.",
+			[&] { return std::string(crt::PRESETS[cfg.crt_colours].name) + (cfg.crt_colours && crt_paint.failed() ? " (unavailable)" : ""); },
+			[&](int d) { cfg.crt_colours = wrap(cfg.crt_colours + d, crt::N_PRESETS); cfg_dirty = true; } });
+		p.items.push_back({ "Gamma", "Higher gamma lifts midtones without changing black or white. 100% is the original.",
+			[&] { return std::to_string(cfg.gamma) + "%" + (cfg.gamma != 100 && crt_paint.failed() ? " (unavailable)" : ""); },
+			[&](int d) { cfg.gamma = std::clamp(cfg.gamma + 5 * d, crt::GAMMA_MIN, crt::GAMMA_MAX); cfg_dirty = true; } });
 		p.items.push_back({ "Smooth motion", "Interpolated pictures at the display refresh rate, including 120 Hz when available.",
 			[&] { return on_off(cfg.smooth_motion); },
 			[&](int) { cfg.smooth_motion = !cfg.smooth_motion; cfg_dirty = true; m.set_smooth(cfg.smooth_motion); redraw_if_stopped(); } });
@@ -2420,6 +2432,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 				// picture on show goes up again, drawn whole.
 				gc.reset();
 				if (e.type == SDL_EVENT_RENDER_DEVICE_RESET) {
+					crt_paint.lost();
 					if (g3_tex[0]) {   // (the 3D's textures went with the device: back to the CPU from now on)
 						fprintf(stderr, "the 3D on the GPU: the renderer's device was reset: its pictures come back to the CPU from now on\n");
 						g3_unwrap();
@@ -2759,7 +2772,8 @@ static int run_game(int argc, char **argv, bool &quit_application)
 #if defined(VF1_IOS)
 			picture=output.resolve(picture,cfg.ios_resolution==0,m.aspect());
 #endif
-			draw_game_picture(ren,picture,cfg.brightness);
+			if (picture && !crt_paint.draw(ren, picture, nullptr, cfg.crt_colours, cfg.brightness, cfg.gamma))
+				draw_game_picture(ren, picture, cfg.brightness);
 		}
 		draw_filter();
 		menu.render();
