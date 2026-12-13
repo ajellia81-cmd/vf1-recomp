@@ -398,6 +398,7 @@ struct settings
 	int brightness = 100, ios_resolution = 0;
 	int crt_colours = 0, gamma = 100;
 	bool hud_hidden = false;
+	bool arcade_shadows = false;
 	bool haptics = true;
 	int haptic_strength = 75, haptic_players = 1;
 	bool smooth_motion = true, pads_swapped = false;
@@ -439,6 +440,7 @@ struct settings
 		num("crt_colours", crt_colours, 0, crt::N_PRESETS - 1);
 		num("gamma", gamma, crt::GAMMA_MIN, crt::GAMMA_MAX);
 		{ int hide = 0; num("hud_hidden", hide, 0, 1); hud_hidden = hide != 0; }
+		{ int arcade = 0; num("arcade_shadows", arcade, 0, 1); arcade_shadows = arcade != 0; }
 		flag("haptics", haptics); num("haptic_strength", haptic_strength, 0, 100); num("haptic_players", haptic_players, 1, 3);
 		num("ios_resolution", ios_resolution, 0, 6);
 		flag("smooth_motion", smooth_motion);
@@ -520,6 +522,7 @@ struct settings
 		fprintf(f, "brightness = %d\nsmooth_motion = %d\npads_swapped = %d\n", brightness, int(smooth_motion), int(pads_swapped));
 		fprintf(f, "crt_colours = %d\ngamma = %d\n", crt_colours, gamma);
 		fprintf(f, "hud_hidden = %d\n", int(hud_hidden));
+		fprintf(f, "arcade_shadows = %d\n", int(arcade_shadows));
 		if (graphics) fprintf(f, "graphics = %d\n", graphics);
 		if (akira_slot) fprintf(f, "akira_slot = %d\n", akira_slot);
 		for (int p = 0; p < 2; p++) {
@@ -910,6 +913,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	const int scale = cfg.scale;
 	model1 m(std::move(game));
 	m.set_hud_hidden(cfg.hud_hidden);
+	m.set_arcade_shadows(cfg.arcade_shadows);
 	m.enable_sound();
 	// antialiasing draws larger and averages down: within 8x the arcade's size in all (at 32:9 that is
 	// already 10,576 x 3,072 and about 600 MB of buffers; more would fail on ordinary machines)
@@ -1717,6 +1721,13 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	auto back_item = [&] { return menu_item{ "Back", "Back to the previous page.", {}, {}, [&] { menu.pop(); } }; };
 	auto display_page = [&] {
 		menu_page p{ "Display", "", {} };
+		p.items.push_back({ "Shadows", "Arcade uses the cabinet's checkerboard shadows. Smooth blends them above 1x.",
+			[&] { return std::string(cfg.arcade_shadows ? "Arcade" : "Smooth"); },
+			[&](int) {
+				cfg.arcade_shadows = !cfg.arcade_shadows; cfg_dirty = true;
+				m.set_arcade_shadows(cfg.arcade_shadows);
+				redraw_if_stopped();
+			} });
 		p.items.push_back({ "Fight HUD", "Show or hide health bars, names and the timer during fights.",
 			[&] { return on_off(!cfg.hud_hidden); },
 			[&](int) {
