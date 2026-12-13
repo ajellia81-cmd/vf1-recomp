@@ -13,6 +13,7 @@
 #include "bg_saver.h"
 #include "display_color.h"
 #include "crt_colours.h"
+#include "present_rate.h"
 #include "screen_filter.h"
 #include "output_picture.h"
 #if defined(VF1_IOS)
@@ -418,6 +419,7 @@ struct settings
 	std::string auto_3d;    // Auto's findings, per render scale and antialiasing ("3x1:g,2x0:c")
 	int arcade_coin = -1;   // Arcade mode's coin/credit setting, kept while PC mode makes it free play (-1: not seen yet)
 	bool english_set = false;   // (the game's language made English once, its first start here: Japanese after is the player's choice)
+	bool vs_rounds_3 = false;
 	std::string roms_folder;   // where the player keeps vf.zip (roms_folder = ...; read before the game starts, kept as written)
 	bool fullscreen = false, timings = false, arcade = false, smooth_bg = false, show_fps = false;
 	player_controls ctl[2] = { player_controls::defaults(0), player_controls::defaults(1) };
@@ -471,6 +473,7 @@ struct settings
 		flag("kage_unmasked", kage_unmasked);
 		num("dural_colour", dural_colour, model1::DURAL_CHROME, model1::DURAL_GOLD);
 		flag("english_set", english_set);
+		flag("vs_rounds_3", vs_rounds_3);
 		num("ring_cheat", ring_cheat, 0, 2);
 		if (auto it = kv.find("auto_3d"); it != kv.end()) auto_3d = it->second;
 		auto trimmed = [](std::string v) { while (!v.empty() && isspace(uint8_t(v.back()))) v.pop_back(); return v; };   // (a value edited by hand: "* ")
@@ -538,6 +541,7 @@ struct settings
 		if (kage_unmasked) fprintf(f, "kage_unmasked = 1\n");
 		fprintf(f, "dural_colour = %d\n", dural_colour);
 		if (english_set) fprintf(f, "english_set = 1\n");
+		if (vs_rounds_3) fprintf(f, "vs_rounds_3 = 1\n");
 		if (ring_cheat) fprintf(f, "ring_cheat = %d\n", ring_cheat);
 		if (!auto_3d.empty()) fprintf(f, "auto_3d = %s\n", auto_3d.c_str());
 		if (!roms_folder.empty()) fprintf(f, "roms_folder = %s\n", roms_folder.c_str());
@@ -1057,9 +1061,16 @@ static int run_game(int argc, char **argv, bool &quit_application)
 		return m.set_assignment(model1::game_assignment::language, 1);
 	};
 	auto apply_play_style = [&] { if (g_pc_mode) m.hide_free_play_text(); else m.show_free_play_text(); };
+	auto settle_vs_rounds = [&] {
+		const auto setting = model1::game_assignment::match_vs;
+		const int rounds = m.assignment(setting);
+		if (cfg.vs_rounds_3 || rounds < 0) return false;
+		cfg.vs_rounds_3 = true; cfg_dirty = true;
+		return rounds == 2 && m.set_assignment(setting, 3);
+	};
 	apply_play_style();
 	boot();
-	if (const bool coins = settle_coins(), language = settle_language(); coins || language) boot();   // (both, each its own)
+	if (const bool coins = settle_coins(), language = settle_language(), rounds = settle_vs_rounds(); coins || language || rounds) boot();
 
 	// Video is a must (with a message if it fails: a player's build has no console); sound and
 	// pads aren't: without a sound device the game keeps time by the clock.
@@ -1681,7 +1692,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 		SDL_RenderClear(ren);
 		SDL_RenderPresent(ren);
 		boot();
-		if (const bool coins = settle_coins(), language = settle_language(); coins || language) boot();   // (the service menu may have set coins)
+		if (const bool coins = settle_coins(), language = settle_language(), rounds = settle_vs_rounds(); coins || language || rounds) boot();
 		make_texture();
 		show_frame = false;
 	};
@@ -1877,6 +1888,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 					int v = m.assignment(a); if (v >= 0) m.set_assignment(a, v + d);
 					// (the player's language: English's once-only setting not to overrule it at the restart)
 					if (v >= 0 && a == ga::language && !cfg.english_set) cfg.english_set = true, cfg_dirty = true;
+					if (v >= 0 && a == ga::match_vs && !cfg.vs_rounds_3) cfg.vs_rounds_3 = true, cfg_dirty = true;
 				} });
 		};
 		static const char *LANGUAGES[] = { "Japanese", "English" };
@@ -2312,6 +2324,8 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	bool carried_curtain = false;      // (a curtain from the frame run during the last present)
 	bool carried_on_gpu = false;       // (... and put together by the GPU)
 	double screen_hz_now = 0;          // (the screen's Hz, looked up each second)
+	double reported_hz = 0;
+	PresentRate present_rate("VF_TEST_SCREEN_HZ");
 	bool vsync_now = true;             // (vsync forced off, or not taken: present returns at once, so not every pass)
 	// A game frame's inputs (false: a hotkey opened the menu, no frame runs) and what follows one: the
 	// scene changes' hold, its sound
@@ -2650,9 +2664,12 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			{ static uint64_t hz_t = 0;
 			  if (SDL_GetTicksNS() - hz_t > 1000000000ull) {
 				  hz_t = SDL_GetTicksNS();
-				  if (const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win))) screen_hz = dm->refresh_rate;
+				  const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
+				  const double hz = present_rate.said_hz(dm ? dm->refresh_rate : 0);
+				  if (hz != reported_hz) { present_rate.reset(); reported_hz = hz; }
+				  screen_hz = present_rate.rate(reported_hz);
 				  int v = 0;
-				  vsync_on = SDL_GetRenderVSync(ren, &v) && v != 0;
+				  vsync_on = present_rate.faked() || (SDL_GetRenderVSync(ren, &v) && v != 0);
 			  } }
 			const bool every_refresh = screen_hz > 0 && !hidden && vsync_on;
 			if (m.smooth() && !sync.holding() && !unseen && (due || every_refresh || smooth_budget >= 1)) {
@@ -2838,7 +2855,11 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			ahead_t = SDL_GetTicksNS();
 			gt.start([&] { m.run_frame(); });
 		}
+		const uint64_t present_start = SDL_GetTicksNS();
 		SDL_RenderPresent(ren);
+		present_rate.sleep_after_present();
+		present_rate.after_present(present_start, reported_hz, vsync_now && !hidden);
+		screen_hz_now = present_rate.rate(reported_hz);
 		{   // (VF3's pace log: a pass over 1.5 refreshes, by what it ran)
 			const double refresh = screen_hz_now > 0 ? 1e9 / screen_hz_now : 8333333.0;
 			if (double(SDL_GetTicksNS() - pass_t) > 1.5 * refresh) {
