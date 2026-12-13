@@ -412,6 +412,7 @@ struct settings
 	void random_now() { random_fighter = !random_player[0].empty() || !random_player[1].empty() || random_cpu; }
 	int infinite_energy = 0;   // Cheats: bit 0 player 1, bit 1 player 2
 	bool one_hit_ko = false, no_time_limit = false, kage_unmasked = false;   // Cheats
+	int dural_colour = model1::DURAL_GOLD_P2;
 	int ring_cheat = 0;     // Cheats: 0 the arcade's, 1 tiny (600), 2 huge (5000: no ring outs)
 	int ring_now() const { return ring_cheat == 1 ? 600 : ring_cheat == 2 ? 5000 : ring; }
 	std::string auto_3d;    // Auto's findings, per render scale and antialiasing ("3x1:g,2x0:c")
@@ -468,6 +469,7 @@ struct settings
 		flag("one_hit_ko", one_hit_ko);
 		flag("no_time_limit", no_time_limit);
 		flag("kage_unmasked", kage_unmasked);
+		num("dural_colour", dural_colour, model1::DURAL_CHROME, model1::DURAL_GOLD);
 		flag("english_set", english_set);
 		num("ring_cheat", ring_cheat, 0, 2);
 		if (auto it = kv.find("auto_3d"); it != kv.end()) auto_3d = it->second;
@@ -534,6 +536,7 @@ struct settings
 		if (one_hit_ko) fprintf(f, "one_hit_ko = 1\n");
 		if (no_time_limit) fprintf(f, "no_time_limit = 1\n");
 		if (kage_unmasked) fprintf(f, "kage_unmasked = 1\n");
+		fprintf(f, "dural_colour = %d\n", dural_colour);
 		if (english_set) fprintf(f, "english_set = 1\n");
 		if (ring_cheat) fprintf(f, "ring_cheat = %d\n", ring_cheat);
 		if (!auto_3d.empty()) fprintf(f, "auto_3d = %s\n", auto_3d.c_str());
@@ -1007,6 +1010,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	load_backgrounds(m, dir + "/backgrounds");   // the player's own (hi-res stage skies...), which win
 	m.set_ring_width(cfg.ring_now());
 	m.set_kage_unmasked(cfg.kage_unmasked);
+	m.set_dural_colour(cfg.dural_colour);
 	// (a player's Random fighter wins over Secret character: both are Akira's place; Random opponents alone doesn't)
 	auto akira_now = [&] { return 0; };   // (a secret character is a player's fighter now: Player 1 / 2 fighter)
 	// (Random fighter first: its records put back as VF has them, then the Secret character's
@@ -2042,6 +2046,10 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			[&] { return std::string(RING[cfg.ring_cheat]); },
 			[&](int d) { cfg.ring_cheat = wrap(cfg.ring_cheat + d, 3); cfg_dirty = true; m.set_ring_width(cfg.ring_now()); } });
 		heading("LOOKS");
+		static const char *DURAL_COLOURS[] = { "Chrome", "Gold on P2", "Gold" };
+		p.items.push_back({ "Dural's colour", "Choose the arcade chrome or the Saturn-style gold costume.",
+			[&] { return std::string(DURAL_COLOURS[cfg.dural_colour]); },
+			[&](int d) { cfg.dural_colour = wrap(cfg.dural_colour + d, 3); cfg_dirty = true; m.set_dural_colour(cfg.dural_colour); redraw_if_stopped(); } });
 		p.items.push_back({ "Kage's mask", "Comes off: a hit that knocks Kage's hood back shows his face, as on a cabinet that's been played for nine hours. As the arcade: it stays on until this game has been played that long.",
 			[&] { return std::string(cfg.kage_unmasked ? "Comes off" : "As the arcade"); },
 			[&](int) { cfg.kage_unmasked = !cfg.kage_unmasked; cfg_dirty = true; m.set_kage_unmasked(cfg.kage_unmasked); } });

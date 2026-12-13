@@ -1330,6 +1330,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 	int outfit_theme = 0;
 	outfit_tones *tones = nullptr;   // (black and white's, black and gold's split)
 	int chrome_lm = -1;              // (>= 0: Dural's chrome, her light mode)
+	bool gold = false;
 	uint32_t skin_rec = 0;           // (the random fighter whose model this is: its one skin, below)
 	const skin_sum *skin_ref = nullptr;
 	bool skin_prev = false;          // (the skin of a record just gone (build_prev): not measured further)
@@ -1352,6 +1353,7 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 		if (rec && m_random_names.count(rec) && !skin_off) { skin_rec = rec; const auto it = m_skin_ref.find(rec); if (it != m_skin_ref.end()) skin_ref = &it->second; }
 		// (Random opponents' last fight, a random fighter in Dural's record: all of it in her chrome, with her shine)
 		if (rec == 0xfd369b && m_random_cpu && m_random_names.count(rec)) chrome_lm = dural_lightmode();
+		if (chrome_lm >= 0) gold = m_dural_colour == DURAL_GOLD || (m_dural_colour == DURAL_GOLD_P2 && pl == 1);
 		if (chrome_lm < 0 && rec && m_random_names.count(rec) && !(outfit_test && !strcmp(outfit_test, "off")))
 			if (const auto it = m_random_outfit.find(rec); it != m_random_outfit.end()) {
 				outfit = outfit_test && *outfit_test ? float(atof(outfit_test)) : it->second;
@@ -1395,6 +1397,11 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 			}
 			turn_c = st->c, turn_s = st->s, head_hue = st->hue, head_metal = st->metal, head_bright = st->bright;
 		}
+	if (m_dural_sides && chrome_lm < 0 && dural_model(poly_adr)) {
+		const bool shared = m_dural_sides == 3 || (st && st->pl >= 0);
+		const int pl = shared ? (m_dural_seen[poly_adr]++ ? 1 : 0) : m_dural_sides >> 1;
+		gold = (m_dural_sides >> pl & 1) && (m_dural_colour == DURAL_GOLD || pl == 1);
+	}
 	auto turn = [&](float &x, float &z) { const float tx = turn_c * x + turn_s * z; z = turn_c * z - turn_s * x; x = tx; };
 	// a random fighter's torso noted, its head brought down onto it (neck_torso, neck_head)
 	float neck_off[3] = { 0, 0, 0 };
@@ -1768,6 +1775,11 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 				g = std::clamp(int(std::lround(vv * 0.96f * 31)), 0, 31);
 				b = std::clamp(int(std::lround(vv * 31)), 0, 31);
 			}
+			const bool in_gold = gold && !(flags & 0x00002000) && build == 0;
+			if (in_gold) {
+				const float shade = std::max({ r, g, b }) / 31.f;
+				r = g = b = int(std::lround((0.8f + 0.2f * shade) * 31));
+			}
 			if (build == 2) r = g = b = 31;   // (the build: a flash as a part goes on)
 			else if (build == 3) { const int v = (r * 30 + g * 59 + b * 11) / 100; r = g = b = std::clamp(v / 2 + 9, 0, 31); }   // (grey till all are on)
 
@@ -1797,6 +1809,20 @@ void model1::push_object(uint32_t tex_adr, uint32_t poly_adr, uint32_t size, flo
 				cquad.col = c;
 			} else
 				cquad.col = colour_of(lumval);
+			if (in_gold) {
+				// the Saturn's gold: its shade (the grey drawn), its contrast raised so the facets glint, along a
+				// gold ramp: warm amber darks, a rich saturated gold in the middle, pale gold to near white at
+				// the top (her light mode's specular)
+				static constexpr float RAMP[][4] = { { 0.00f, 0.20f, 0.09f, 0.01f }, { 0.30f, 0.55f, 0.30f, 0.04f }, { 0.58f, 0.91f, 0.72f, 0.19f },
+					{ 0.80f, 1.00f, 0.88f, 0.42f }, { 0.93f, 1.00f, 0.96f, 0.74f }, { 1.00f, 1.00f, 0.99f, 0.93f } };
+				const float l0 = float(cquad.col & 0xff) / 255.f;
+				const float l = std::clamp((l0 - 0.5f) * 1.6f + 0.55f, 0.0f, 1.0f);
+				int k = 0;
+				while (k < 4 && l > RAMP[k + 1][0]) k++;
+				const float t = (l - RAMP[k][0]) / (RAMP[k + 1][0] - RAMP[k][0]);
+				auto ch = [&](int c) { return uint32_t(std::lround(std::clamp(RAMP[k][c] + (RAMP[k + 1][c] - RAMP[k][c]) * t, 0.0f, 1.0f) * 255)); };
+				cquad.col = (cquad.col & 0xff000000) | ch(1) << 16 | ch(2) << 8 | ch(3);
+			}
 		}
 
 		if (flags & 0x00002000)
@@ -2218,6 +2244,7 @@ void model1::tgp_render(bitmap_rgb32 &bitmap, const rectangle &cliprect, render_
 		float old_z = 0;
 		m_head_seen.clear();
 		neck_settle();
+		dural_sides();
 
 		int list_offset = 0;
 		for (;;) {
