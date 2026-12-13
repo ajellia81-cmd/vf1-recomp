@@ -432,6 +432,7 @@ public:
 	int frame_quads() const { return m_last_quads; }
 	uint32_t camera() const { const uint8_t *p = &m_ram_b[0x17f0]; return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; }
 	uint8_t game_mode() const { return m_ram_b[0x3002]; }   // 3 in its TEST MENU, but also for a moment in attract
+	void set_hud_hidden(bool hide) { m_hud_hidden = hide; }
 	uint8_t *eeprom() { return m_ioboard ? reinterpret_cast<uint8_t *>(m_ioboard->eeprom) : &m_dpram[0x100]; }
 	static constexpr size_t EEPROM_SIZE = 0x80;
 	bool real_ioboard() const { return bool(m_ioboard); }
@@ -764,6 +765,7 @@ private:
 	// Memory
 	std::vector<uint8_t> m_ram_a;      // 400000-40ffff (battery-backed)
 	std::vector<uint8_t> m_ram_b;      // 500000-53ffff
+	bool m_hud_hidden = false;
 	std::vector<uint16_t> m_display_list0_ram, m_display_list1_ram;
 	uint64_t m_list_written[2] = { ~0ull, ~0ull };   // the game frame each display list was last written in
 	const uint16_t *picture_list();                  // the display list to show (see model1_video.cpp)

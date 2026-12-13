@@ -397,6 +397,7 @@ struct settings
 	int scale = 2, aspect = 0, volume = 100, music = 100, effects = 100, aa = 1, filter = 0, ring = 0;
 	int brightness = 100, ios_resolution = 0;
 	int crt_colours = 0, gamma = 100;
+	bool hud_hidden = false;
 	bool haptics = true;
 	int haptic_strength = 75, haptic_players = 1;
 	bool smooth_motion = true, pads_swapped = false;
@@ -437,6 +438,7 @@ struct settings
 		num("brightness", brightness, 50, 200);
 		num("crt_colours", crt_colours, 0, crt::N_PRESETS - 1);
 		num("gamma", gamma, crt::GAMMA_MIN, crt::GAMMA_MAX);
+		{ int hide = 0; num("hud_hidden", hide, 0, 1); hud_hidden = hide != 0; }
 		flag("haptics", haptics); num("haptic_strength", haptic_strength, 0, 100); num("haptic_players", haptic_players, 1, 3);
 		num("ios_resolution", ios_resolution, 0, 6);
 		flag("smooth_motion", smooth_motion);
@@ -517,6 +519,7 @@ struct settings
 		fprintf(f, "ios_resolution = %d\n", ios_resolution);
 		fprintf(f, "brightness = %d\nsmooth_motion = %d\npads_swapped = %d\n", brightness, int(smooth_motion), int(pads_swapped));
 		fprintf(f, "crt_colours = %d\ngamma = %d\n", crt_colours, gamma);
+		fprintf(f, "hud_hidden = %d\n", int(hud_hidden));
 		if (graphics) fprintf(f, "graphics = %d\n", graphics);
 		if (akira_slot) fprintf(f, "akira_slot = %d\n", akira_slot);
 		for (int p = 0; p < 2; p++) {
@@ -906,6 +909,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	const bool fullscreen = cfg.fullscreen;
 	const int scale = cfg.scale;
 	model1 m(std::move(game));
+	m.set_hud_hidden(cfg.hud_hidden);
 	m.enable_sound();
 	// antialiasing draws larger and averages down: within 8x the arcade's size in all (at 32:9 that is
 	// already 10,576 x 3,072 and about 600 MB of buffers; more would fail on ordinary machines)
@@ -1713,6 +1717,13 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	auto back_item = [&] { return menu_item{ "Back", "Back to the previous page.", {}, {}, [&] { menu.pop(); } }; };
 	auto display_page = [&] {
 		menu_page p{ "Display", "", {} };
+		p.items.push_back({ "Fight HUD", "Show or hide health bars, names and the timer during fights.",
+			[&] { return on_off(!cfg.hud_hidden); },
+			[&](int) {
+				cfg.hud_hidden = !cfg.hud_hidden; cfg_dirty = true;
+				m.set_hud_hidden(cfg.hud_hidden);
+				redraw_if_stopped();
+			} });
 		#if defined(VF1_IOS)
 		p.items.push_back({ "Resolution", "1x-6x is the original integer 3D raster scale. 2868 x 1320 (last) resolves a 4x picture to the fixed output size. All resolutions follow Picture shape.",
 			[&] { return cfg.ios_resolution ? std::to_string(cfg.ios_resolution)+"x" : std::string("2868 x 1320 (iPhone)"); },
