@@ -2935,6 +2935,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	g3.reset();                          // (its device goes before SDL does)
 	if (gpu_check) fprintf(stderr, "gpu check: %d pictures put together on the GPU checked, %d differ\n", gpu_checked, gpu_differ);
 	gc.release();                        // (its textures and shader go before the renderer)
+	crt_paint.release();
 	if (quit_after >= 0 && !getenv("VF_SAVE")) {
 #if defined(VF1_IOS)
 		lifecycle.stop(); ios_input_uninstall();
