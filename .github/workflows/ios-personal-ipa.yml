@@ -119,3 +119,4 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+# 2026-12-13: package the current offline iOS port for personal testing.
