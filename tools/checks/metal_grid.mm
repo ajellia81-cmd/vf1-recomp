@@ -1,10 +1,15 @@
 // Synthetic flat polygon, no game/ROM data.
 #include "../../src/gpu/gpu3d.h"
+#import <Metal/Metal.h>
 #include <cassert>
 #include <cstdlib>
 #include <cstdio>
 #include <algorithm>
 int main(){
+ if (MTLCreateSystemDefaultDevice() == nil && MTLCopyAllDevices().count == 0) {
+  std::puts("SKIP: VM reports neither default nor any Metal device");
+  return 77;
+ }
  const int w=2868,h=1320;
  const size_t bytes=(size_t(w)*h*4+16383)&~size_t(16383);
  auto px=static_cast<uint32_t*>(std::aligned_alloc(16384,bytes)); assert(px);
