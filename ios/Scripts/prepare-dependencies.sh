@@ -4,7 +4,7 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$root/Dependencies/versions.env"
 [ "$(uname -s)" = Darwin ] || { echo 'Requires a macOS runner with Xcode.' >&2; exit 1; }
-for tool in git cmake xcodebuild xcrun; do command -v "$tool" >/dev/null; done
+for tool in git cmake ninja xcodebuild xcrun; do command -v "$tool" >/dev/null; done
 work="$root/build/dependencies"
 mkdir -p "$work"
 checkout() {
@@ -27,22 +27,24 @@ for sdk in iphoneos iphonesimulator; do
     if [ "$sdk" = iphonesimulator ]; then arch=$sim_arch; fi
     prefix="$work/install-$sdk"
     sysroot=$(xcrun --sdk "$sdk" --show-sdk-path)
-    cmake -S "$work/SDL" -B "$work/sdl-$sdk" -G Xcode \
+    cmake -S "$work/SDL" -B "$work/sdl-$sdk" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sysroot" \
         -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
         -DCMAKE_INSTALL_PREFIX="$prefix" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
         -DSDL_FRAMEWORK=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
         -DSDL_OPENGLES=OFF -DSDL_HIDAPI=OFF -DSDL_INSTALL_TESTS=OFF
-    cmake --build "$work/sdl-$sdk" --config Release --parallel 3 -- CODE_SIGNING_ALLOWED=NO
-    cmake --install "$work/sdl-$sdk" --config Release
-    cmake -S "$work/FreeType" -B "$work/ft-$sdk" -G Xcode \
+    cmake --build "$work/sdl-$sdk" --parallel 3
+    cmake --install "$work/sdl-$sdk"
+    cmake -S "$work/FreeType" -B "$work/ft-$sdk" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sysroot" \
         -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
         -DCMAKE_INSTALL_PREFIX="$prefix" -DBUILD_SHARED_LIBS=OFF \
         -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON \
         -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON
-    cmake --build "$work/ft-$sdk" --config Release --parallel 3 -- CODE_SIGNING_ALLOWED=NO
-    cmake --install "$work/ft-$sdk" --config Release
+    cmake --build "$work/ft-$sdk" --parallel 3
+    cmake --install "$work/ft-$sdk"
  done
 # Replace only generated dependency packages, never any player data.
 rm -rf "$root/Dependencies/SDL3.xcframework" "$root/Dependencies/FreeType.xcframework"
