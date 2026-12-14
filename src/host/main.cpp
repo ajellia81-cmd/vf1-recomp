@@ -13,7 +13,12 @@
 #include "controls.h"
 #include "bg_saver.h"
 #include "display_color.h"
+#if defined(VF1_IOS)
+#include "crt_colour_values.h"
+#include "ios_metal_colours.h"
+#else
 #include "crt_colours.h"
+#endif
 #include "present_rate.h"
 #include "screen_filter.h"
 #include "output_picture.h"
@@ -447,7 +452,13 @@ struct settings
 		};
 		auto flag = [&](const char *k, bool &v) { int i = v; num(k, i, 0, 1); v = i; };
 		num("scale", scale, 1, 6);
+#if defined(VF1_IOS)
+		// Old iOS releases used linear modulation/additive gain up to 200%.
+		// Only read the new key so those values don't silently change meaning.
+		num("upstream_brightness", brightness, crt::BRIGHT_MIN, crt::BRIGHT_MAX);
+#else
 		num("brightness", brightness, 50, 200);
+#endif
 		num("crt_colours", crt_colours, 0, crt::N_PRESETS - 1);
 		num("gamma", gamma, crt::GAMMA_MIN, crt::GAMMA_MAX);
 		num("frame_limit", frame_limit, -1, 144);
@@ -538,7 +549,12 @@ struct settings
 		fprintf(f, "ios_resolution = %d\n", ios_resolution);
 		fprintf(f, "language = %s\n", menu_language.c_str());
 		fprintf(f, "log = %d\n", int(log_file));
-		fprintf(f, "brightness = %d\nsmooth_motion = %d\npads_swapped = %d\n", brightness, int(smooth_motion), int(pads_swapped));
+#if defined(VF1_IOS)
+		fprintf(f, "upstream_brightness = %d\n", brightness);
+#else
+		fprintf(f, "brightness = %d\n", brightness);
+#endif
+		fprintf(f, "smooth_motion = %d\npads_swapped = %d\n", int(smooth_motion), int(pads_swapped));
 		fprintf(f, "crt_colours = %d\ngamma = %d\n", crt_colours, gamma);
 		fprintf(f, "frame_limit = %d\nvsync = %d\n", frame_limit, int(vsync));
 		fprintf(f, "hud_hidden = %d\n", int(hud_hidden));
@@ -1809,7 +1825,12 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	};
 	auto on_off = [](bool b) { return std::string(b ? "On" : "Off"); };
 	auto wrap = [](int v, int n) { return (v % n + n) % n; };
+#if defined(VF1_IOS)
+	auto colours_failed = [] { return ios_game_colours_failed(); };
+#else
 	crt::Colours crt_paint;
+	auto colours_failed = [&] { return crt_paint.failed(); };
+#endif
 	auto back_item = [&] { return menu_item{ "Back", "Back to the previous page.", {}, {}, [&] { menu.pop(); } }; };
 	auto display_options = [&] {
 		menu_page p{ "Display", "", {} };
@@ -1890,14 +1911,20 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			"Scanlines adds the dark lines between the arcade monitor's rows. CRT adds those, the monitor's red, green and blue stripes, and slightly darker corners. The lines need a large window or fullscreen to show.",
 			[&] { return std::string(FILTER_NAMES[cfg.filter]); },
 			[&](int d) { cfg.filter = wrap(cfg.filter + d, 3); cfg_dirty = true; } });
+#if defined(VF1_IOS)
+		p.items.push_back({ "Brightness", "Changes the brightness of the game picture only. 100% is the original.",
+			[&] { return std::to_string(cfg.brightness) + "%" + (cfg.brightness != 100 && colours_failed() ? " (unavailable)" : ""); },
+			[&](int d) { cfg.brightness = std::clamp(cfg.brightness + 5 * d, crt::BRIGHT_MIN, crt::BRIGHT_MAX); cfg_dirty = true; } });
+#else
 		p.items.push_back({ "Brightness", "100% preserves the game picture; higher values brighten it.",
 			[&] { return std::to_string(cfg.brightness) + "%"; },
 			[&](int d) { cfg.brightness = std::clamp(cfg.brightness + 10*d,50,200); cfg_dirty = true; } });
+#endif
 		p.items.push_back({ "CRT colours", "Use the colours of an arcade monitor or TV. Off keeps the original colours.",
-			[&] { return std::string(crt::PRESETS[cfg.crt_colours].name) + (cfg.crt_colours && crt_paint.failed() ? " (unavailable)" : ""); },
+			[&] { return std::string(crt::PRESETS[cfg.crt_colours].name) + (cfg.crt_colours && colours_failed() ? " (unavailable)" : ""); },
 			[&](int d) { cfg.crt_colours = wrap(cfg.crt_colours + d, crt::N_PRESETS); cfg_dirty = true; } });
 		p.items.push_back({ "Gamma", "Higher gamma lifts midtones without changing black or white. 100% is the original.",
-			[&] { return std::to_string(cfg.gamma) + "%" + (cfg.gamma != 100 && crt_paint.failed() ? " (unavailable)" : ""); },
+			[&] { return std::to_string(cfg.gamma) + "%" + (cfg.gamma != 100 && colours_failed() ? " (unavailable)" : ""); },
 			[&](int d) { cfg.gamma = std::clamp(cfg.gamma + 5 * d, crt::GAMMA_MIN, crt::GAMMA_MAX); cfg_dirty = true; } });
 		p.items.push_back({ "Smooth motion", "Interpolated pictures at the display refresh rate, including 120 Hz when available.",
 			[&] { return on_off(cfg.smooth_motion); },
@@ -2679,7 +2706,11 @@ static int run_game(int argc, char **argv, bool &quit_application)
 				// picture on show goes up again, drawn whole.
 				gc.reset();
 				if (e.type == SDL_EVENT_RENDER_DEVICE_RESET) {
+#if defined(VF1_IOS)
+					ios_reset_game_colours();
+#else
 					crt_paint.lost();
+#endif
 					if (g3_tex[0]) {   // (the 3D's textures went with the device: back to the CPU from now on)
 						fprintf(stderr, "the 3D on the GPU: the renderer's device was reset: its pictures come back to the CPU from now on\n");
 						g3_unwrap();
@@ -3067,9 +3098,19 @@ static int run_game(int argc, char **argv, bool &quit_application)
 			SDL_Texture *picture=show_target ? (aa_now()>1 && gc.resolved()?gc.resolved():gc.target()):tex;
 #if defined(VF1_IOS)
 			picture=output.resolve(picture,cfg.ios_resolution==0,m.aspect());
-#endif
+			if (picture) {
+				bool adjusted = false;
+				if (crt::colour_adjusted(cfg.crt_colours, cfg.brightness, cfg.gamma)) {
+					float uniforms[12];
+					crt::colour_uniforms(cfg.crt_colours, cfg.brightness, cfg.gamma, uniforms);
+					adjusted = ios_draw_game_colours(ren, picture, uniforms);
+				}
+				if (!adjusted) SDL_RenderTexture(ren, picture, nullptr, nullptr);
+			}
+#else
 			if (picture && !crt_paint.draw(ren, picture, nullptr, cfg.crt_colours, cfg.brightness, cfg.gamma))
 				draw_game_picture(ren, picture, cfg.brightness);
+#endif
 		}
 		draw_filter();
 		menu.render();
@@ -3213,7 +3254,9 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	g3.reset();                          // (its device goes before SDL does)
 	if (gpu_check) fprintf(stderr, "gpu check: %d pictures put together on the GPU checked, %d differ\n", gpu_checked, gpu_differ);
 	gc.release();                        // (its textures and shader go before the renderer)
+#if !defined(VF1_IOS)
 	crt_paint.release();
+#endif
 	if (quit_after >= 0 && !getenv("VF_SAVE")) {
 #if defined(VF1_IOS)
 		lifecycle.stop(); ios_input_uninstall();

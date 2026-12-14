@@ -14,7 +14,7 @@ archive was used. Runtime validation results belong in VALIDATION.md.
 | Display: Picture shape | Fit window, 4:3, 16:10, 16:9, 21:9; saved aspect retained | Source checked; final view resets viewport/clip/scale every pass |
 | Display: Background filter | Original Model 1 sky filter and redraw; smoothing matters above 1x | Native-output mode uses 4x; actual sky appearance requires game |
 | Display: Screen filter | Off/Scanlines/CRT, below menu; normalize across all row phases | Pixel checks require changed rows/columns and restored Off |
-| Display: Brightness | 50-200%, only final picture; saved setting | 100/150/200/100% pixel checks |
+| Display > Screen filter and colours: Brightness / Gamma / CRT colours | Native Metal final-picture pass; upstream brightness 50–150% in steps of 5, gamma 50–200% in steps of 5, CRT profile matrix; settings saved, previous iOS-only gain resets to neutral | Scalar colour transfer check; native pixel, scaling and overlay verification on iPhone still required |
 | Display: Smooth motion | Toggle original interpolation, no automatic quality governor; iPhone maximum-refresh opt-in | Actual 120 fps depends on device, system and workload; unmeasured |
 | Display: Show FPS | Presented-picture count, safe-area upper left, clears when disabled | Device placement remains confirmation |
 | Sound: Volume | SDL stream gain; 0-100%, saved | Listening test needed |

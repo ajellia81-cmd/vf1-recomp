@@ -207,8 +207,13 @@ constexpr phrase WORDS[] = {
 	{"Smooths jagged edges on the 3D. Low smooths the edges for little cost; 2x and 3x draw the 3D larger and look cleanest, but take a lot more power (lower the render scale if the game slows down).", {"3D의 계단 현상을 줄여요. 낮음은 부담이 적고, 2x와 3x는 더 선명하지만 성능 부담이 커요. 느려지면 렌더링 배율을 낮춰 보세요.", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
 	{"Which draws the 3D: the CPU, or the graphics card (GPU), with exactly the same picture. Auto uses the GPU whenever it works here (the CPU if it can't).", {"3D를 그릴 장치를 정합니다. CPU와 GPU의 그림은 같고, 자동은 GPU를 우선 사용합니다.", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
 	{"Smooth softens the stage backgrounds so they don't look blocky when enlarged. Off keeps their original pixels. Only matters above 1x.", {"배경을 확대했을 때 부드럽게 처리해요. 끄면 원래 픽셀을 유지해요. 1x보다 높은 배율에서만 적용해요.", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
+	{"Changes the brightness of the game picture only. 100% is the original.", {"게임 화면 밝기만 조절해요. 100%가 원래 값이에요."}},
 	{"100% preserves the game picture; higher values brighten it.", {"100%는 원래 밝기예요. 값을 높여 화면을 밝게 할 수 있어요.", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
 	{"Use the colours of an arcade monitor or TV. Off keeps the original colours.", {"아케이드 화면이나 TV의 색감을 적용합니다. 끄면 원래 색을 유지합니다.", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
+	{"Sega arcade (ARI, 9300 K)", {"세가 아케이드 (ARI, 9300 K)"}},
+	{"BT.601 NTSC (9300 K, Japan)", {"BT.601 NTSC (9300 K, 일본)"}},
+	{"BT.601 NTSC (6500 K, US)", {"BT.601 NTSC (6500 K, 미국)"}},
+	{"BT.601 PAL (6500 K, Europe, Australia)", {"BT.601 PAL (6500 K, 유럽·호주)"}},
 	{" (unavailable)", {" (사용 불가)", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
 	{"Higher gamma lifts midtones without changing black or white. 100% is the original.", {"감마를 높이면 흰색과 검은색은 그대로 두고 중간 밝기만 높여요. 100%가 원래 값이에요.", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
 	{"Interpolated pictures at the display refresh rate, including 120 Hz when available.", {"화면 주사율에 맞춰 중간 프레임을 표시합니다. 지원 기기에서는 120 Hz도 사용할 수 있습니다.", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
@@ -290,6 +295,9 @@ std::string text(std::string_view english)
 {
     if (active <= 1 || english.empty()) return std::string(english);
     if (const char *localized = lookup(english)) return localized;
+    if (constexpr std::string_view suffix = " (unavailable)"; english.ends_with(suffix)) {
+        if (const char *localized = lookup(suffix)) return text(english.substr(0, english.size() - suffix.size())) + localized;
+    }
     // Translate only known boundaries of generated binding/help text; typed seeds,
     // connected controller names and numeric fields are otherwise opaque.
     constexpr std::string_view fragments[] = {"Press a pad button for ", "Press a key for ", " (player 1)", " (player 2)",

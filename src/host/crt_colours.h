@@ -1,3 +1,4 @@
+#include "crt_colour_values.h"
 // CRT colours, brightness and gamma (VF3 Recomp's CRT colours, as Supermodel's): the picture as an arcade monitor
 // showed its colours, and the player's own brightness and gamma, on SDL's GPU renderer. The fragment shader is VF3's
 // FS_COLOUR (vf3-recomp src/gpu/r3d.hlsl, compiled there by tools/gpu/shaders.sh: SPIR-V, DXIL and MSL, copied as
@@ -398,19 +399,6 @@ alignas(4) static const uint8_t crt_colour_msl[1417] = {
 	0,
 };
 
-struct preset { const char *name; float gamma; float m[9]; };   // (gamma 0: sRGB's curve)
-// Dan Mons' colour_matrix_adaptations, as Supermodel's and VF3 Recomp's
-inline const preset PRESETS[] = {
-	{ "Off", 0, { 1, 0, 0, 0, 1, 0, 0, 0, 1 } },
-	{ "Sega arcade (ARI, 9300 K)", 2.5f, { 1.3272128f, -0.3802109f, -0.1003608f, -0.0241849f, 0.9544506f, 0.0807359f, -0.0239586f, -0.0409736f, 1.4076564f } },
-	{ "Sony PVM-20M2U (9300 K)", 2.25f, { 0.9241392f, -0.0690701f, -0.0084279f, 0.0231962f, 0.9729222f, 0.0148832f, -0.0054876f, 0.0098221f, 1.3383897f } },
-	{ "BT.601 NTSC (9300 K, Japan)", 0, { 0.7822491f, 0.0506169f, 0.0137752f, 0.0147969f, 0.9741745f, 0.0220302f, -0.0013501f, -0.0044077f, 1.3484820f } },
-	{ "BT.601 NTSC (6500 K, US)", 0, { 0.9395421f, 0.0501814f, 0.0102766f, 0.0177722f, 0.9657929f, 0.0164349f, -0.0016216f, -0.0043697f, 1.0059913f } },
-	{ "BT.601 PAL (6500 K, Europe, Australia)", 0, { 1.0440432f, -0.0440432f, 0, 0, 1, 0, 0, 0.0117934f, 0.9882066f } },
-};
-constexpr int N_PRESETS = int(sizeof PRESETS / sizeof PRESETS[0]);
-// The player's settings: brightness and gamma in percent (100 as the game's), 50-150 and 50-200
-constexpr int BRIGHT_MIN = 50, BRIGHT_MAX = 150, GAMMA_MIN = 50, GAMMA_MAX = 200;
 
 class Colours
 {
@@ -422,13 +410,8 @@ public:
 		const bool plain = preset_i <= 0 && bright == 100 && gamma == 100;
 		if (plain || !ready(ren)) return false;
 		if (preset_i != set_p || bright != set_b || gamma != set_g) {
-			const preset &p = PRESETS[preset_i < N_PRESETS ? preset_i : 0];
-			// brightness: the light scaled, as much as the picture looks that much brighter (sRGB's out is about the
-			// 2.2th root); gamma: the exponent in divided by it (higher: the middle tones brighter)
-			const float k = std::pow(bright / 100.0f, 2.2f), gm = gamma / 100.0f;
-			float g = p.gamma;
-			if (gamma != 100) g = (g > 0 ? g : 2.2f) / gm;   // (sRGB's curve kept while the gamma is the game's)
-			const float u[12] = { k * p.m[0], k * p.m[1], k * p.m[2], g, k * p.m[3], k * p.m[4], k * p.m[5], 0, k * p.m[6], k * p.m[7], k * p.m[8], 0 };
+			float u[12];
+			colour_uniforms(preset_i, bright, gamma, u);
 			SDL_SetGPURenderStateFragmentUniforms(state, 0, u, sizeof u);
 			set_p = preset_i; set_b = bright; set_g = gamma;
 		}
