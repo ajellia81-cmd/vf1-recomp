@@ -18,12 +18,18 @@ checkout SDL https://github.com/libsdl-org/SDL.git "$SDL_REVISION"
 checkout FreeType https://github.com/freetype/freetype.git "$FREETYPE_REVISION"
 python3 "$root/Scripts/patch-sdl-haptics.py" "$work/SDL"
 python3 "$root/Scripts/patch-sdl-metal-texture.py" "$work/SDL"
+case "$(uname -m)" in
+    arm64|x86_64) sim_arch=$(uname -m) ;;
+    *) echo 'Unsupported macOS host architecture' >&2; exit 1 ;;
+esac
 for sdk in iphoneos iphonesimulator; do
+    arch=arm64
+    if [ "$sdk" = iphonesimulator ]; then arch=$sim_arch; fi
     prefix="$work/install-$sdk"
     sysroot=$(xcrun --sdk "$sdk" --show-sdk-path)
     cmake -S "$work/SDL" -B "$work/sdl-$sdk" -G Xcode \
         -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sysroot" \
-        -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+        -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
         -DCMAKE_INSTALL_PREFIX="$prefix" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
         -DSDL_FRAMEWORK=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
         -DSDL_OPENGLES=OFF -DSDL_HIDAPI=OFF -DSDL_INSTALL_TESTS=OFF
@@ -31,7 +37,7 @@ for sdk in iphoneos iphonesimulator; do
     cmake --install "$work/sdl-$sdk" --config Release
     cmake -S "$work/FreeType" -B "$work/ft-$sdk" -G Xcode \
         -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sysroot" \
-        -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+        -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
         -DCMAKE_INSTALL_PREFIX="$prefix" -DBUILD_SHARED_LIBS=OFF \
         -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON \
         -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON

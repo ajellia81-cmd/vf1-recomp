@@ -27,19 +27,22 @@ fi
 xcrun --sdk iphoneos --show-sdk-path >/dev/null
 xcrun --sdk iphonesimulator --show-sdk-path >/dev/null
 python3 - "$root" <<'PYDEPS'
-import pathlib, plistlib, sys
+import pathlib, platform, plistlib, sys
 root = pathlib.Path(sys.argv[1])
 for name, header in [('SDL3', 'SDL3/SDL.h'), ('FreeType', 'ft2build.h')]:
     package = root / 'Dependencies' / (name + '.xcframework')
     info = plistlib.loads((package / 'Info.plist').read_bytes())
     slices = {item['LibraryIdentifier']: item for item in info['AvailableLibraries']}
-    for identifier in ['ios-arm64', 'ios-arm64-simulator']:
+    sim_arch = platform.machine()
+    assert sim_arch in {'x86_64', 'arm64'}, sim_arch
+    for identifier, arch, variant in [('ios-arm64', 'arm64', None), (f'ios-{sim_arch}-simulator', sim_arch, 'simulator')]:
         item = slices[identifier]
         assert item['SupportedPlatform'] == 'ios'
-        assert item['SupportedArchitectures'] == ['arm64']
+        assert item.get('SupportedPlatformVariant') == variant
+        assert item['SupportedArchitectures'] == [arch]
         assert (package / identifier / item['LibraryPath']).is_file()
         assert (package / identifier / item['HeadersPath'] / header).is_file()
-print('arm64 iPhone/simulator static libraries and public headers: OK')
+print('ARM64 iPhone and native-host simulator static libraries and public headers: OK')
 PYDEPS
 
 printf '%s\n' 'Preflight passed. Next: set PRODUCT_BUNDLE_IDENTIFIER and DEVELOPMENT_TEAM, then run xcodegen generate.'

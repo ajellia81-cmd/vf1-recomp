@@ -22,6 +22,9 @@ assert info['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName'] == 'AppI
 assert (app / 'Assets.car').is_file()
 exe = app / info['CFBundleExecutable']
 assert subprocess.check_output(['xcrun', 'lipo', '-archs', str(exe)], text=True).strip() == 'arm64'
+build_info = subprocess.check_output(['xcrun', 'vtool', '-show-build', str(exe)], text=True)
+platforms = [line.strip().split()[1] for line in build_info.splitlines() if line.strip().startswith('platform ')]
+assert platforms == ['IOS'], f'Expected iPhoneOS device binary, got {platforms}'
 symbols = subprocess.check_output(['xcrun', 'nm', str(exe)], text=True)
 assert 'sljit_' not in symbols, 'JIT symbols must never enter the iOS package'
 
