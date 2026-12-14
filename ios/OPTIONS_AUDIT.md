@@ -7,6 +7,7 @@ archive was used. Runtime validation results belong in VALIDATION.md.
 | --- | --- | --- |
 | Main: Resume / Back | Menu close/pop, audio and game clock resume | Source checked; touch Menu uses the same SDL event path |
 | Main: Quit | Waits for worker, completes saves, destroys graphics/host locals, then iOS process exit | Device/LiveContainer exit needs confirmation |
+| Display: Free camera | View + R3 or menu toggle, physical pad and touch navigation, original camera restore | Model 1 picture-only transform; scenery requires real game |
 | Display: Resolution | Original 1x-6x or 2868x1320 output resolved from 4x geometry; saved selector and hotkeys agree | Output target pixel check; not fractional native 3D rasterization |
 | Display: Antialiasing | Off/Low/2x/3x, bounded to original maximum internal scale | Original renderer path; game images require device |
 | Display: 3D renderer | CPU/GPU/Auto, Metal on iOS; original failure/comparison fallback | Synthetic Metal polygon check; actual game comparisons happen on-device |

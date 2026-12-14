@@ -13,6 +13,16 @@ int active = 1;
 int system = 1;
 struct phrase { const char *english; std::array<const char *, COUNT - 2> translations; };
 constexpr phrase WORDS[] = {
+	{"Limit displayed pictures without changing game speed.", {"게임 속도는 유지하고 표시 프레임 수만 제한해요."}},
+	{"Move with sticks or the touch D-pad, look with the right stick or touch G/K, and use LT/RT to change height. Y resets. View + R3 exits. Active after closing the menu.", {"스틱·터치 방향패드로 이동, 오른쪽 스틱·터치 G/K로 시점을 돌려요. LT/RT로 높이를 조절해요. Y로 되돌려요. View + R3으로 끝내요."}},
+	{"Log file", {"로그 파일"}},
+	{"Keep a local log.txt for diagnosing problems. Takes effect next launch.", {"문제 확인용 log.txt를 기기에 저장해요. 다음 실행부터 적용해요."}},
+	{"Picture", {"화면 비율"}},
+	{"Choose the shape of the picture.", {"화면의 가로세로 비율을 선택해요."}},
+	{"Quality", {"화질"}},
+	{"Resolution, renderer, filtering, smooth motion and frame limit.", {"해상도, 렌더러, 필터, 스무드 모션과 프레임 제한을 설정해요."}},
+	{"Screen filter and colours", {"화면 필터와 색감"}},
+	{"Adjust the arcade screen filter, colours, brightness and gamma.", {"아케이드 화면 필터, 색감, 밝기와 감마를 설정해요."}},
 	{"On", {"켜짐", "オン", "开", "開", "Sí", "Sim", "Oui", "Вкл.", "An", "Sì", "Wł.", "Açık"}},
 	{"Off", {"꺼짐", "オフ", "关", "關", "No", "Não", "Non", "Выкл.", "Aus", "No", "Wył.", "Kapalı"}},
 	{"Auto", {"자동", "自動", "自动", "自動", "Auto", "Auto", "Auto", "Авто", "Auto", "Auto", "Auto", "Otomatik"}},

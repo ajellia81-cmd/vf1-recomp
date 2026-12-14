@@ -1,28 +1,28 @@
-# Offline iOS upstream sync checkpoint — 2026-12-13 (KST)
+# VF1 offline iOS sync, 2026-12-14
 
-This is a checkpoint, not a completed upstream merge. Only the personal
-`ios-port` branches are changed. Online play, rooms, watching, update checks
-that call external services, and their dependencies/UI stay out of all three.
-VF2 stays Model 2 only (no Kids); VF3 stays Revision D only (no Team Battle).
-Preserve the iOS touch/Guide/rumble, lifecycle, display, and interpreter paths.
-No IPA packaging, game data, or device gameplay tests were performed here.
+Base: the previously shipped iOS branch `eafbbef`; inspected original main
+`d88cd44` (original fork point `ae7d6f6`). This branch contains no online,
+room, watching, update-check or networking UI/client code.
 
-| Game | Upstream inspected | Checkpoint | Applied in the offline iOS port |
-| --- | --- | --- | --- |
-| VF1 | `d88cd44` | `8db9897` | TGP GPIO reset; CRT colour/gamma; fight HUD; arcade shadows; Dural palette; local versus-round default; display pacing, V-Sync and smooth-motion picture limits; second bindings. |
-| VF2 | `09b609e` | `ffbbd00` | SCSP tempo; CRT colour/gamma; fight HUD; local versus stage choice; fight switches and Jacky's bird; arcade debug mode; display pacing, V-Sync and interpolation limits; second bindings. |
-| VF3 | `dbfefaa` | `a9675f4` | Wolf dust/floor; local stage select; attract marker; SCSP reverb; beach texture and spotlight fixes; backdrop height/map extension and transition masking; HUD/gamma; arcade debug mode; display pacing, V-Sync and smooth-motion picture limits; second bindings. |
+Added or reconciled for the iOS port:
+- Upstream offline menu translations for 13 languages and an immediate Game >
+  Menu language selector; Korean translations and glyphs for iOS-only rows,
+  help, and native touch buttons. Choice is separate from the ROM language.
+- Upstream Model 1 free-camera transform and clipping, with desktop or
+  iPhone pad/touch input, and offline-only Display navigation.
+- Native-picture frame limit while interpolation is off, safe 60 Hz default
+  when the display rate is unknown, wider aspect safety cap and 1x runtime
+  CPU fallback without persisting the temporary fallback quality.
+- Pad reopen/retry without resetting the still-connected controller, resume
+  pacing and stale-audio reset, local-only startup log toggle, software RmlUi
+  rendering corrections, and offline random-select portrait fixes.
 
-Open integration: common menu localization (including Korean), free camera,
-exact upstream picture-limit parity (VF2's interpolation limit does not cap the
-original game frames), VF2 random/seeded fighters and their offline rendering,
-and VF3 widescreen select fills and Revision D Dural options. Reconcile the
-remaining upstream renderer and game changes against the iOS paths; do not
-assume this short list is the complete remaining delta. Desktop-only window
-management, external services and non-iOS build targets must not be exposed in
-the iOS UI. Where an upstream commit mixes features, reconcile the offline
-parts without importing online, Kids or Team Battle code.
+Already present in the preceding iOS build: TGP GPIO reset, default local
+versus rounds, CRT/gamma, fight HUD, arcade shadows, both Dural palettes and
+their newer shading rules, V-Sync measured presentation, and second bindings.
+Desktop-only windowing, platform backends, external services, network-state
+serialization and ROM game text translation were not imported.
 
-Compile-only results should be taken from the linked SHA's GitHub Actions, not a
-prior SHA. Even a successful build does not certify gameplay, iPhone frame rate
-or haptics; those require on-device testing with the player's own data.
+No physical iPhone or game ROM is needed for the locale contract test;
+layout, live controller response and actual game timing still need device
+testing. The standard iOS tests and device compile should be checked per SHA.

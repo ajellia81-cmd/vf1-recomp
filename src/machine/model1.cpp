@@ -502,7 +502,7 @@ void model1::set_arcade_shadows(bool on)
 
 void model1::set_aspect(float aspect)
 {
-	m_aspect = std::clamp(aspect, 4.0f / 3.0f, 32.0f / 9.0f);
+	m_aspect = std::clamp(aspect, 4.0f / 3.0f, MAX_ASPECT);
 	// the arcade's pixels are slightly wide: 496x384 fills a 4:3 tube
 	float width = SCREEN_H * m_aspect * float(SCREEN_W) / (SCREEN_H * 4.0f / 3.0f);
 	m_ext = std::max(0, int(std::lround((width - SCREEN_W) / 2)));
@@ -2513,17 +2513,26 @@ void model1::random_fighter_heads()
 			const uint32_t slot = ch < 9 && SIDE[pl] + 9 <= rom.size() ? rom[SIDE[pl] + ch] : 0xff;
 			const uint32_t shown = slot < 26 ? rd(&rom[0xfd2e8f + 4 * slot]) : 0;
 			const uint32_t list = shown && shown + 0x76 <= rom.size() ? rd(&rom[shown + 0x72]) : 0;
-			const auto hue = m_random_names.count(shown) ? m_random_hue.find(shown) : m_random_hue.end();
+			auto hue = m_random_names.count(shown) ? m_random_hue.find(shown) : m_random_hue.end();
+			// (Akira's spot: the colours of the record this player plays, not of the one its side's table shows there.
+			// A random player alone on player 2's side has player 1's record (fd4f99) and keeps it when a challenger
+			// comes: the challenger's cursor on Akira showed it, in the random fighter's colours, and the random
+			// player's own portrait player 2's, Akira's as he is (reno, 29 Oct). A Normal player's: Akira's own)
+			if (shown == 0xfd4f99 || shown == 0xfd3f6f) {
+				const uint32_t mine = akira_record_of(pl);
+				hue = mine && m_random_names.count(mine) ? m_random_hue.find(mine) : m_random_hue.end();
+			}
 			if ((list >> 16) == 0xfd && list + 0x224 <= rom.size())
 				for (uint32_t k = 0; k < 121; k++) {
 					const uint32_t m = poly_of(rd(&rom[list + 0x40 + 4 * k]));
 					if (!m) break;
 					head_style st;
+					st.side = pl;
 					if (hue != m_random_hue.end()) st.hue = hue->second;
 					now.push_back({ m, st });
 				}
 			if (auto sm = m_portrait_strand_models.find(shown); hue != m_random_hue.end() && sm != m_portrait_strand_models.end())   // (its strands: random_fighter_portrait_strands)
-				for (uint32_t m : sm->second) { head_style ss; ss.hue = hue->second; ss.strand = true; now.push_back({ m, ss }); }
+				for (uint32_t m : sm->second) { head_style ss; ss.hue = hue->second; ss.strand = true; ss.side = pl; now.push_back({ m, ss }); }
 			m_head_last[pl] = std::move(now);
 			m_head_lag_left[pl] = 0;
 			continue;
@@ -3296,7 +3305,7 @@ void model1::draw_tiles(bitmap_rgb32 &bitmap, const rectangle &cliprect, int lay
 {
 	static const int skip = getenv("VF_TILE_SKIP") ? strtol(getenv("VF_TILE_SKIP"), nullptr, 16) : 0;
 	if (skip & (1 << layer)) return;
-	if (m_scale == 1 && m_ext == 0) {
+	if (m_scale == 1 && m_ext == 0 && !(layer == 4 && m_fc_live)) {   // (the free camera's sky: the panorama, below)
 		m_tiles.m_ox = 0;
 		m_tiles.draw(bitmap, cliprect, layer, 0, flags);
 		return;
@@ -3334,7 +3343,10 @@ void model1::draw_tiles(bitmap_rgb32 &bitmap, const rectangle &cliprect, int lay
 	const int out_w = bitmap.width();
 	// smooth motion: the sky between two game frames, moved by the blended scroll at full resolution
 	float sdx = 0, sdy = 0;
-	if (layer == 4 && (flags & segas24_tile::DRAW_OPAQUE)) smooth_sky_shift(sdx, sdy);
+	if (layer == 4 && (flags & segas24_tile::DRAW_OPAQUE)) {
+		smooth_sky_shift(sdx, sdy);
+		if (m_fc_live) { sdx += m_fc_sky_dx; sdy += m_fc_sky_dy; }   // (the free camera's turn from the game's)
+	}
 	// a hi-res sky draws over every row of this layer: nothing to draw beneath it
 	if (sky && m_sky_now) { draw_sky(bitmap, sdx, sdy); return; }
 	// the tile layer itself moves no more than 24 pixels (its padding is 32: more showed its clamped
@@ -3463,6 +3475,7 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 		last = h;
 	}
 	m_screen_now = m_wide_frame ? nullptr : known;
+	free_cam_frame();   // (the free camera's view for this picture, before the sky it turns)
 	draw_tiles(bitmap, cliprect, 6, segas24_tile::DRAW_OPAQUE);
 	draw_tiles(bitmap, cliprect, 4, segas24_tile::DRAW_OPAQUE);
 	if (m_screen_now && m_parts) {
@@ -3539,7 +3552,7 @@ void model1::screen_update(bitmap_rgb32 &bitmap, const rectangle &cliprect)
 		}
 	}
 
-	const bool hud_off = m_hud_hidden && m_ram_b.size() > 0x1138 && m_ram_b[0x1138] == 9;
+	const bool hud_off = hud_hidden_now();
 	if (m_parts) {
 		if (hud_off) parts_composite(m_top, m_top_key, m_top_gen, { 7, 5 });
 		else parts_composite(m_top, m_top_key, m_top_gen, { 7, 5, 3, 1 });
