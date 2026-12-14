@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios:
-    if: github.repository == 'ajellia81-cmd/vf1-recomp' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[vf-offline-ipa]')
+    if: github.repository == 'ajellia81-cmd/vf1-recomp' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, '[vf1-colour-ipa]')
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -107,11 +107,11 @@ jobs:
           [[ "${#matches[@]}" == 1 && -f "${matches[0]}" ]]
           ipa="${matches[0]}"
           unzip -tq "$ipa"
-          tag="vf1-ios-offline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          tag="vf1-ios-colour-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="$tag" -F draft=true --jq 'select(.draft == true) | .id')
           test -n "$id"
           test "$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$id")" = 404
-          asset=$(gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=VirtuaFighter-iOS-offline-unsigned.ipa" -H 'Content-Type: application/octet-stream' --input "$ipa" --jq 'select(.state == "uploaded") | .id')
+          asset=$(gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=VirtuaFighter-iOS-display-colours-unsigned.ipa" -H 'Content-Type: application/octet-stream' --input "$ipa" --jq 'select(.state == "uploaded") | .id')
           test -n "$asset"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.draft')" = true
           test "$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset")" = 404
