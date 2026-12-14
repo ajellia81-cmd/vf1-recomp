@@ -2,17 +2,15 @@
 name: Personal unsigned iOS IPA (Model 1)
 on:
   push:
-    branches: [ios-port]
-    paths: ['.github/workflows/ios-personal-ipa.yml']
-  workflow_dispatch:
+    branches: [dot/offline-full-ios-dec14]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: personal-ipa-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   ios:
-    if: github.repository == 'ajellia81-cmd/vf1-recomp'
+    if: github.repository == 'ajellia81-cmd/vf1-recomp' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[vf-offline-ipa]')
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -21,26 +19,8 @@ jobs:
           persist-credentials: false
       - name: Install project generator
         run: brew install xcodegen sdl3
-      - name: Identify Apple toolchain
-        id: toolchain
-        run: echo "key=$(xcodebuild -version | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: dependencies
-        with:
-          path: |
-            ios/Dependencies/*.xcframework
-            ios/build/licenses
-          key: ios-static-${{ runner.os }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('ios/Dependencies/versions.env', 'ios/Scripts/prepare-dependencies.sh', 'ios/Scripts/patch-sdl-haptics.py', 'ios/Scripts/ios_rumble_async.inc') }}
-      - name: Prepare redistributable libraries only
-        if: steps.dependencies.outputs.cache-hit != 'true'
+      - name: Prepare redistributable libraries only without cache storage
         run: sh ios/Scripts/prepare-dependencies.sh
-      - uses: actions/cache/save@v4
-        if: steps.dependencies.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ios/Dependencies/*.xcframework
-            ios/build/licenses
-          key: ${{ steps.dependencies.outputs.cache-primary-key }}
       - name: Prepare host-generated opcode tables (no game data)
         run: sh ios/Scripts/prepare-sources.sh
       - name: Test Model 1 Metal with synthetic polygons
@@ -110,13 +90,28 @@ jobs:
               tail -100 ios/build/import-tests.log; exit 1;
             }
           grep -E 'Test Case|Executed|TEST SUCCEEDED' ios/build/import-tests.log
+      - name: Verify Korean menu and settings fallback
+        run: |
+          xcrun clang++ -std=c++20 -Wall -Wextra -Werror tools/checks/menu_locale.cpp src/host/menu_locale.cpp -o "$RUNNER_TEMP/vf-menu-locale"
+          "$RUNNER_TEMP/vf-menu-locale"
       - name: Package personal unsigned IPA without ROMs
         run: python3 ios/Scripts/package-personal-ipa.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: VirtuaFighter-build8-clean-${{ github.sha }}
-          path: ios/build/personal/VirtuaFighter-build8-clean-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-# 2026-12-13: package the current offline iOS port for personal testing.
+      - name: Verify and deliver IPA to unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          matches=(ios/build/personal/*.ipa)
+          [[ "${#matches[@]}" == 1 && -f "${matches[0]}" ]]
+          ipa="${matches[0]}"
+          unzip -tq "$ipa"
+          tag="vf1-ios-offline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="$tag" -F draft=true --jq 'select(.draft == true) | .id')
+          test -n "$id"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/$id")" = 404
+          asset=$(gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=VirtuaFighter-iOS-offline-unsigned.ipa" -H 'Content-Type: application/octet-stream' --input "$ipa" --jq 'select(.state == "uploaded") | .id')
+          test -n "$asset"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.draft')" = true
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset")" = 404
+          shasum -a 256 "$ipa"
+          printf 'Verified unpublished release %s and asset %s\n' "$id" "$asset"
