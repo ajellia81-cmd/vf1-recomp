@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 
 #include "../../src/host/ios_input.h"
+#include "../../src/host/menu_locale.h"
 
 namespace {
 
@@ -45,7 +46,7 @@ static void update_touch_visibility(bool connected)
 - (VF1TouchButton *)button:(NSString *)title action:(control_action)action frame:(CGRect)frame
 {
 	for (VF1TouchButton *existing in self.subviews) {
-		if (existing.action == action) { existing.frame = frame; return existing; }
+		if (existing.action == action) { existing.frame = frame; [existing setTitle:title forState:UIControlStateNormal]; return existing; }
 	}
 	VF1TouchButton *button = [VF1TouchButton buttonWithType:UIButtonTypeSystem];
 	button.action = action;
@@ -81,9 +82,9 @@ static void update_touch_visibility(bool connected)
 	[self button:@"G" action:C_GUARD frame:CGRectMake(CGRectGetMaxX(b) - 3*d - 2*gap, CGRectGetMaxY(b) - 2*d - gap, d, d)];
 	[self button:@"P" action:C_PUNCH frame:CGRectMake(CGRectGetMaxX(b) - 2*d - gap, CGRectGetMaxY(b) - 3*d - 2*gap, d, d)];
 	[self button:@"K" action:C_KICK frame:CGRectMake(CGRectGetMaxX(b) - 2*d - gap, CGRectGetMaxY(b) - d, d, d)];
-	[self button:@"Coin" action:C_COIN frame:CGRectMake(CGRectGetMaxX(b) - 256, CGRectGetMinY(b) + 10, 76, 38)];
-	[self button:@"Start" action:C_START frame:CGRectMake(CGRectGetMaxX(b) - 170, CGRectGetMinY(b) + 10, 76, 38)];
-	[self button:@"Menu" action:C_MENU frame:CGRectMake(CGRectGetMaxX(b) - 84, CGRectGetMinY(b) + 10, 76, 38)];
+	[self button:[NSString stringWithUTF8String:vf_menu::text("Coin").c_str()] action:C_COIN frame:CGRectMake(CGRectGetMaxX(b) - 256, CGRectGetMinY(b) + 10, 76, 38)];
+	[self button:[NSString stringWithUTF8String:vf_menu::text("Start").c_str()] action:C_START frame:CGRectMake(CGRectGetMaxX(b) - 170, CGRectGetMinY(b) + 10, 76, 38)];
+	[self button:[NSString stringWithUTF8String:vf_menu::text("Menu").c_str()] action:C_MENU frame:CGRectMake(CGRectGetMaxX(b) - 84, CGRectGetMinY(b) + 10, 76, 38)];
 }
 @end
 
@@ -113,6 +114,12 @@ void ios_input_set_menu(bool open)
 {
  ios_input_menu_transition(g_input,g_menu_open,open);
  update_touch_visibility(GCController.controllers.count != 0);
+}
+
+void ios_input_refresh_labels()
+{
+	[g_overlay setNeedsLayout];
+	[g_overlay layoutIfNeeded];
 }
 
 void ios_input_uninstall()

@@ -37,6 +37,7 @@ public:
 	// Loads the fonts and the document from assets_dir; false if they aren't there.
 	bool init(SDL_Window *win, SDL_Renderer *ren, const std::string &assets_dir);
 	bool ready() const;
+	void set_language();
 	void set_footer(const std::string &text);
 	void set_fps(const std::string &text);      // the small FPS at the top right; empty hides it   // the small line at the bottom right (version and date)
 

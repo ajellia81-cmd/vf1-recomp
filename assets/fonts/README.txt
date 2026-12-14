@@ -1,2 +1,1 @@
-Barlow Condensed (Medium, SemiBold, Bold Italic), by the Barlow Project Authors,
-SIL Open Font License 1.1 (see OFL.txt). From https://github.com/google/fonts (ofl/barlowcondensed).
+Barlow Condensed (OFL.txt) draws the original text. The upstream Noto Sans CJK and Cyrillic subsets are bundled for the remaining scripts; see OFL-NotoSansCJK.txt and OFL-NotoSans.txt. The Korean supplement is the same licensed Noto subset used by Virtua Fighter 2 Recomp, loaded after the VF1 subset to cover extra iOS menu syllables.

@@ -3,12 +3,34 @@
 #endif
 #include "display_color.h"
 #include "menu.h"
+#include "menu_locale.h"
 #include <RmlUi/Core.h>
 #include "RmlUi_Platform_SDL.h"
 #include "RmlUi_Renderer_SDL.h"
 #include <cstdlib>
 
 namespace {
+
+struct fallback_font { const char *file, *family; int weight; bool italic; };
+const fallback_font FALLBACK_FONTS[] = {
+	{ "NotoSansKR-MenuSupplement.ttf", "Noto Sans KR Menu Supplement", 500, false },
+	{ "NotoSansKR-Medium.ttf", "Noto Sans KR", 500, false }, { "NotoSansKR-Bold.ttf", "Noto Sans KR", 700, false },
+	{ "NotoSansJP-Medium.ttf", "Noto Sans JP", 500, false }, { "NotoSansJP-Bold.ttf", "Noto Sans JP", 700, false },
+	{ "NotoSansSC-Medium.ttf", "Noto Sans SC", 500, false }, { "NotoSansSC-Bold.ttf", "Noto Sans SC", 700, false },
+	{ "NotoSansTC-Medium.ttf", "Noto Sans TC", 500, false }, { "NotoSansTC-Bold.ttf", "Noto Sans TC", 700, false },
+	{ "NotoSansCyr-Medium.ttf", "Noto Sans Cyr", 500, false }, { "NotoSansCyr-SemiBold.ttf", "Noto Sans Cyr", 600, false },
+	{ "NotoSansCyr-BoldItalic.ttf", "Noto Sans Cyr", 700, true },
+};
+// (the language on's own first: Chinese, Japanese and Korean share characters each draws its own way)
+Rml::StringList fallback_order(std::string_view l)
+{
+	if (l == "ko") return { "Noto Sans KR", "Noto Sans KR Menu Supplement", "Noto Sans JP", "Noto Sans SC", "Noto Sans TC", "Noto Sans Cyr" };
+	if (l == "ja") return { "Noto Sans JP", "Noto Sans SC", "Noto Sans TC", "Noto Sans KR", "Noto Sans KR Menu Supplement", "Noto Sans Cyr" };
+	if (l == "zh-Hans") return { "Noto Sans SC", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", "Noto Sans KR Menu Supplement", "Noto Sans Cyr" };
+	if (l == "zh-Hant") return { "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans KR Menu Supplement", "Noto Sans Cyr" };
+	return { "Noto Sans Cyr", "Noto Sans JP", "Noto Sans KR", "Noto Sans KR Menu Supplement", "Noto Sans SC", "Noto Sans TC" };
+}
+
 
 std::string escape(const std::string &s)
 {
@@ -100,6 +122,11 @@ bool game_menu::init(SDL_Window *win, SDL_Renderer *ren, const std::string &asse
 	if (!Rml::Initialise()) return false;
 	for (const char *f : { "BarlowCondensed-Medium.ttf", "BarlowCondensed-SemiBold.ttf", "BarlowCondensed-BoldItalic.ttf" })
 		if (!Rml::LoadFontFace(assets + "/fonts/" + f)) return false;
+	for (const auto &f : FALLBACK_FONTS) {
+		if (!Rml::LoadFontFace(assets + "/fonts/" + f.file, f.family,
+			f.italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal,
+			Rml::Style::FontWeight(f.weight), true)) SDL_Log("Missing menu font: %s", f.file);
+	}
 	int w = 0, h = 0;
 	SDL_GetWindowSizeInPixels(win, &w, &h);
 	m->ctx = Rml::CreateContext("menu", Rml::Vector2i(w, h));
@@ -110,7 +137,30 @@ bool game_menu::init(SDL_Window *win, SDL_Renderer *ren, const std::string &asse
 	m->listener.menu = this;
 	m->doc->AddEventListener(Rml::EventId::Mouseover, &m->listener);
 	m->doc->AddEventListener(Rml::EventId::Click, &m->listener);
+	set_language();
 	return true;
+}
+
+void game_menu::set_language()
+{
+    if (!m->doc) return;
+    const std::string_view code = vf_menu::language_code();
+    Rml::SetFallbackFontOrder(fallback_order(code));
+    const bool cjk = code=="ko" || code=="ja" || code=="zh-Hans" || code=="zh-Hant";
+    auto text = [](const char *s) { return escape(vf_menu::text(s)); };
+    if (auto *title = m->doc->GetElementById("title")) {
+        title->SetInnerRML(text("PAUSED"));
+        if (cjk) title->SetProperty("font-style", "normal");
+        else title->RemoveProperty("font-style");
+    }
+    if (auto *hint = m->doc->GetElementById("hint")) {
+        const auto key = [&](const char *s) { return "<span class=\"key\">" + text(s) + "</span>"; };
+        hint->SetInnerRML(key("Arrows") + " / " + key("D-pad") + " " + text("choose")
+            + " &nbsp;&nbsp;" + key("Left Right") + " " + text("change")
+            + " &nbsp;&nbsp;" + key("Enter") + " / " + key("A") + " " + text("select")
+            + " &nbsp;&nbsp;" + key("Esc") + " / " + key("B") + " " + text("back"));
+    }
+    if (m_open && !m_stack.empty()) build();
 }
 
 void game_menu::open(menu_page root)
@@ -175,24 +225,24 @@ void game_menu::build()
 {
 	const menu_page &p = m_stack.back();
 	std::string crumb;
-	for (size_t i = 1; i < m_stack.size(); i++) crumb += (i > 1 ? "  /  " : "") + m_stack[i].name;
+	for (size_t i = 1; i < m_stack.size(); i++) crumb += (i > 1 ? "  /  " : "") + vf_menu::text(m_stack[i].name);
 	m->doc->GetElementById("crumb")->SetInnerRML(escape(crumb));
 	std::string rml;
 	for (size_t i = 0; i < p.items.size(); i++) {
 		const menu_item &it = p.items[i];
 		rml += "<div class=\"row" + std::string(it.info ? " info" : "") + (it.heading ? " heading" : "") + (it.sub ? " sub" : "") + (int(i) == m_sel ? " selected" : "") +
-			   "\" id=\"r" + std::to_string(i) + "\"><span class=\"label\">" + escape(it.label) + "</span>";
+			   "\" id=\"r" + std::to_string(i) + "\"><span class=\"label\">" + escape(vf_menu::text(it.label)) + "</span>";
 		if (it.value) {
 			rml += "<span class=\"value\">";
 			const bool arrows = it.change && !(m_capture && int(i) == m_sel);   // (not while it's being typed into)
 			if (arrows) rml += "<span class=\"arrow back\">&lt;&nbsp;&nbsp;</span>";
-			rml += escape(it.value());
+			rml += escape(vf_menu::text(it.value()));
 			if (arrows) rml += "<span class=\"arrow\">&nbsp;&nbsp;&gt;</span>";
 			rml += "</span>";
 		}
 		rml += "</div>";
 		if (it.below)
-			if (const std::string b = it.below(); !b.empty()) rml += "<div class=\"row info error\"><span class=\"label\">" + escape(b) + "</span></div>";
+			if (const std::string b = it.below(); !b.empty()) rml += "<div class=\"row info error\"><span class=\"label\">" + escape(vf_menu::text(b)) + "</span></div>";
 	}
 	m->doc->GetElementById("rows")->SetInnerRML(rml);
 	scroll_to_selected();
@@ -223,12 +273,12 @@ void game_menu::capture(std::string prompt, std::function<bool(const SDL_Event &
 void game_menu::show_help()
 {
 	if (m_capture) {
-		m->doc->GetElementById("note")->SetInnerRML("<span class=\"key\">" + escape(m_capture_prompt) + "</span>");
+		m->doc->GetElementById("note")->SetInnerRML("<span class=\"key\">" + escape(vf_menu::text(m_capture_prompt)) + "</span>");
 		return;
 	}
 	const menu_page &p = m_stack.back();
 	const std::string &h = m_sel < int(p.items.size()) && !p.items[m_sel].help.empty() ? p.items[m_sel].help : p.note;
-	m->doc->GetElementById("note")->SetInnerRML(escape(h));
+	m->doc->GetElementById("note")->SetInnerRML(escape(vf_menu::text(h)));
 }
 
 void game_menu::select(int i)

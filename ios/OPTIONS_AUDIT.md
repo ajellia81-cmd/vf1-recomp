@@ -18,6 +18,7 @@ archive was used. Runtime validation results belong in VALIDATION.md.
 | Display: Show FPS | Presented-picture count, safe-area upper left, clears when disabled | Device placement remains confirmation |
 | Sound: Volume | SDL stream gain; 0-100%, saved | Listening test needed |
 | Sound: Music / Effects and voices | Original Model 1 mixer gains; 0-100%, saved | Listening test needed |
+| Game: Menu language | Changes the host menu (including iOS-only options, button help and touch labels) immediately; saves as `language` in settings.ini | Distinct from Arcade > Language; iPhone glyph/layout still needs device confirmation |
 | Game: Play style | PC free play / Arcade with preserved coin settings; restart | Source checked; actual credits/start need game |
 | Game: Reset game | Original machine reset, settings/NVRAM retained | Source checked; device behavior untested |
 | Arcade: Language | Japanese/English assignment, one-time English default does not override user | Original NVRAM and restart path |

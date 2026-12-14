@@ -16,6 +16,7 @@ struct SDL_Window;
 void ios_input_install(SDL_Window *window);
 void ios_input_reset();
 void ios_input_set_menu(bool open);
+void ios_input_refresh_labels();
 void ios_input_uninstall();
 ios_input_snapshot ios_input_read();
 

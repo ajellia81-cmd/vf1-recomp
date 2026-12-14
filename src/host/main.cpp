@@ -6,6 +6,7 @@
 #include <filesystem>
 #include "png.h"
 #include "menu.h"
+#include "menu_locale.h"
 #include "backgrounds.h"
 #include "scene_sync.h"
 #include "gpu_compose.h"
@@ -398,6 +399,7 @@ struct settings
 	int scale = 2, aspect = 0, volume = 100, music = 100, effects = 100, aa = 1, filter = 0, ring = 0;
 	int brightness = 100, ios_resolution = 0;
 	int frame_limit = -1;
+	std::string menu_language = "auto";
 	bool vsync = true;
 	int crt_colours = 0, gamma = 100;
 	bool hud_hidden = false;
@@ -494,6 +496,7 @@ struct settings
 		if (akira_slot > 0 && random_player[0].empty() && kv.find("random_p1") == kv.end()) random_player[0] = "#" + std::to_string(akira_slot);
 		akira_slot = 0;
 		random_now();
+		if (auto it = kv.find("language"); it != kv.end()) { menu_language = it->second; while (!menu_language.empty() && isspace(uint8_t(menu_language.back()))) menu_language.pop_back(); }
 		if (auto it = kv.find("roms_folder"); it != kv.end()) roms_folder = it->second;
 		for (int p = 0; p < 2; p++) ctl[p].load(kv, p);
 		// settings from before the Menu button: Arcade mode's View tapped was a coin. It stays one
@@ -528,6 +531,7 @@ struct settings
 		if (arcade_coin >= 0) fprintf(f, "arcade_coins = %d\n", arcade_coin);
 		fprintf(f, "renderer_3d = %d\n", renderer3d);
 		fprintf(f, "ios_resolution = %d\n", ios_resolution);
+		fprintf(f, "language = %s\n", menu_language.c_str());
 		fprintf(f, "brightness = %d\nsmooth_motion = %d\npads_swapped = %d\n", brightness, int(smooth_motion), int(pads_swapped));
 		fprintf(f, "crt_colours = %d\ngamma = %d\n", crt_colours, gamma);
 		fprintf(f, "frame_limit = %d\nvsync = %d\n", frame_limit, int(vsync));
@@ -906,6 +910,16 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	cfg.scale = 2;
 	if (getenv("SteamDeck")) { cfg.fullscreen = true; cfg.aspect = 2; }
 	cfg.load(settings_path);
+	std::string system_menu_language;
+	if (SDL_Locale **locales = SDL_GetPreferredLocales(nullptr)) {
+		if (locales[0] && locales[0]->language) {
+			system_menu_language = locales[0]->language;
+			if (locales[0]->country && system_menu_language.find('-') == std::string::npos)
+				system_menu_language += std::string("-") + locales[0]->country;
+		}
+		SDL_free(locales);
+	}
+	vf_menu::set_language(cfg.menu_language, system_menu_language);
 #if defined(VF1_IOS)
 	cfg.fullscreen = true;
 	cfg.scale = cfg.ios_resolution ? cfg.ios_resolution : 4;
@@ -1863,6 +1877,17 @@ static int run_game(int argc, char **argv, bool &quit_application)
 	};
 	auto game_page = [&] {
 		menu_page p{ "Game", "", {} };
+		p.items.push_back({ "Menu language", "Choose the language of this menu; arcade text is unchanged.",
+			[&] { return vf_menu::choice_name(cfg.menu_language); },
+			[&](int d) {
+				cfg.menu_language = vf_menu::step(cfg.menu_language, d);
+				vf_menu::set_language(cfg.menu_language, system_menu_language);
+				cfg_dirty = true;
+				menu.set_language();
+#if defined(VF1_IOS)
+				ios_input_refresh_labels();
+#endif
+			} });
 		p.items.push_back({ "Play style",
 			"PC skips the boot screen and is always free play. Arcade has the boot screen, coins and credits, like the real cabinet: Start needs a credit, and Coin adds one (set it in Controls: a key, or a pad button such as View; its coin settings are kept for it). Changing it restarts the game.",
 			[&] { return std::string(cfg.arcade ? "Arcade" : "PC"); },
