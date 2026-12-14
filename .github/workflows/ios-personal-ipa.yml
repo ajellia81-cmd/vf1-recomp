@@ -11,7 +11,7 @@ concurrency:
 jobs:
   ios:
     if: github.repository == 'ajellia81-cmd/vf1-recomp' && github.event.repository.private == false && github.run_attempt == 1 && contains(github.event.head_commit.message, '[vf1-colour-ipa]')
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
