@@ -1,3 +1,4 @@
+# Retry only: previous job ended before runner assignment (2026-12-15).
 # Build 8: throw damage fallback; clean IPA without diagnostic UI/capture/export.
 name: Personal unsigned iOS IPA (Model 1)
 on:
