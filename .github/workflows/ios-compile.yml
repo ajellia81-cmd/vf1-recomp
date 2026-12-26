@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios:
-    if: github.repository == 'ajellia81-cmd/vf1-recomp'
+    if: github.repository == 'ajellia81-cmd/vf1-recomp' && !contains(github.event.head_commit.message, '[vf1-offline-20261226-ipa]')
     runs-on: macos-15
     timeout-minutes: 60
     steps:

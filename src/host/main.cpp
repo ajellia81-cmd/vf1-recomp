@@ -2525,7 +2525,7 @@ static int run_game(int argc, char **argv, bool &quit_application)
 				// though it isn't shown
 				// (in parts when the GPU puts the pictures together: only the 3D drawn at the render scale)
 				bool probe_parts = false;
-				if (m.smooth() && sync.holding()) {
+				if (m.smooth() && (sync.holding() || (sync.dark() && m.frame_quads() == 0))) {
 					if (on_gpu()) {
 						g3_prepare();
 						probe_parts = m.render_parts(double(m.frame_number()), parts, false) == 1;
